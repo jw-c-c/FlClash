@@ -126,8 +126,8 @@ jobs:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: |
           flutter pub get
-          flutter analyze --no-fatal-infos
-          flutter build apk --no-pub --release --target-platform android-arm64 --split-per-abi
+          flutter analyze --no-pub --no-fatal-infos
+          flutter build apk --release --target-platform android-arm64 --split-per-abi
           mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$APK_NAME"
           build_tools="$ANDROID_HOME/build-tools/37.0.0"
           "$build_tools/apksigner" verify "$APK_NAME"
