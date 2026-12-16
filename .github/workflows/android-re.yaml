@@ -100,7 +100,7 @@ jobs:
           "$build_tools/apksigner" verify "$APK_NAME"
           "$build_tools/aapt" dump badging "$APK_NAME" > apk-badging.txt
           grep -F "package: name='com.follow.clash.re'" apk-badging.txt
-          grep -Fx "native-code: 'arm64-v8a'" apk-badging.txt
+          grep -Ex "native-code: 'arm64-v8a'[[:blank:]]*" apk-badging.txt
           unzip -Z1 "$APK_NAME" > apk-entries.txt
           grep -Fx 'lib/arm64-v8a/libeasytier_android_jni.so' apk-entries.txt
           grep -Fx 'assets/zashboard/index.html' apk-entries.txt
