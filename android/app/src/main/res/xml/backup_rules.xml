@@ -4,4 +4,5 @@
     <exclude domain="file" path="usage.sqlite-wal" />
     <exclude domain="file" path="usage.sqlite-shm" />
     <exclude domain="file" path="usage.sqlite-journal" />
+    <exclude domain="sharedpref" path="easytier.xml" />
 </full-backup-content>

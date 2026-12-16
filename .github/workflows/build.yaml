@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - '**'
+      - '!android-re'
     tags:
       - 'v*'
   workflow_dispatch:

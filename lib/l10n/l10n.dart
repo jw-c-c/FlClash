@@ -615,6 +615,24 @@ abstract class AppLocalizations {
   /// **'Tailscale'**
   String get tailscale;
 
+  /// No description provided for @easyTierRouting.
+  ///
+  /// In en, this message translates to:
+  /// **'Start FlClash to run EasyTier. Add the EasyTier proxy to a group or send rules to it to reach your network over TCP.'**
+  String get easyTierRouting;
+
+  /// No description provided for @easyTierInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a network name, secret, and a peer URL using tcp, udp, quic, ws, or wss.'**
+  String get easyTierInvalid;
+
+  /// No description provided for @zashboardControllerUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable External Controller in General, then start FlClash before opening Zashboard.'**
+  String get zashboardControllerUnavailable;
+
   /// No description provided for @tunDesc.
   ///
   /// In en, this message translates to:

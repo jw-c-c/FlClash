@@ -16,12 +16,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.follow.clash.SystemCaStore
 import com.follow.clash.VpnConsentRequest
+import com.follow.clash.ZashboardActivity
 import com.follow.clash.common.Components
 import com.follow.clash.common.GlobalState
 import com.follow.clash.common.registerReceiverCompat
 import com.follow.clash.getPackageIconPath
 import com.follow.clash.getPackageLabel
 import com.follow.clash.packages.PackageResolver
+import com.follow.clash.service.EasyTier
 import com.follow.clash.showToast
 import com.google.gson.Gson
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -148,6 +150,29 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
             "watchNetwork" -> {
                 if (call.arguments == true) networkWatcher?.start() else networkWatcher?.stop()
                 result.success(true)
+            }
+
+            "getEasyTier" -> reply(result) { EasyTier.snapshot() }
+
+            "saveEasyTier" -> reply(result) {
+                EasyTier.save(
+                    enabled = call.argument<Boolean>("enabled") == true,
+                    network = call.argument<String>("network").orEmpty(),
+                    secret = call.argument<String>("secret").orEmpty(),
+                    peer = call.argument<String>("peer").orEmpty(),
+                )
+                null
+            }
+
+            "openZashboard" -> {
+                val host = activity
+                val secret = call.arguments as? String
+                if (host == null || secret.isNullOrEmpty()) {
+                    result.error("ZASHBOARD_UNAVAILABLE", null, null)
+                } else {
+                    ZashboardActivity.open(host, secret)
+                    result.success(null)
+                }
             }
 
             "getDeviceInfo" -> result.success(

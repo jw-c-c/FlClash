@@ -4,6 +4,7 @@ import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/views/config/dns.dart';
+import 'package:fl_clash/views/config/easytier.dart';
 import 'package:fl_clash/views/config/filters.dart';
 import 'package:fl_clash/views/config/icon_sets.dart';
 import 'package:fl_clash/views/config/mitm.dart';
@@ -12,6 +13,7 @@ import 'package:fl_clash/views/config/network.dart';
 import 'package:fl_clash/views/config/providers.dart';
 import 'package:fl_clash/views/config/scripts.dart';
 import 'package:fl_clash/views/config/tailscale.dart';
+import 'package:fl_clash/views/config/zashboard.dart';
 import 'package:fl_clash/views/profiles/custom/custom_proxies.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,7 +29,9 @@ class AdvancedConfigView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
     final isAndroid = this.isAndroid ?? system.isAndroid;
+    final showAndroidExtras = isAndroid && !safeModeBuild;
     final items = [
+      if (showAndroidExtras) const ZashboardEntry(),
       ListItem.open(
         title: Text(appLocalizations.network),
         leading: const GlyphIcon(AppGlyphs.key),
@@ -86,7 +90,15 @@ class AdvancedConfigView extends ConsumerWidget {
           generateSection(items: items),
           generateSection(
             title: appLocalizations.meshNetworks,
-            items: const [TailscaleEntry()],
+            items: [
+              const TailscaleEntry(),
+              if (showAndroidExtras)
+                ListItem.open(
+                  title: const Text('EasyTier'),
+                  leading: const GlyphIcon(AppGlyphs.computer),
+                  widget: const EasyTierView(),
+                ),
+            ],
           ),
           generateSection(
             title: appLocalizations.customResources,

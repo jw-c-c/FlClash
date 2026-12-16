@@ -81,3 +81,8 @@ devtools_options.yaml
 .fvmrc
 /coverage/lcov.info
 
+
+# Generated Android fork dependencies
+/android/app/src/main/assets/zashboard/
+/android/service/src/main/jniLibs/arm64-v8a/libeasytier_android_jni.so
+/android/app/src/main/assets/easytier-LICENSE

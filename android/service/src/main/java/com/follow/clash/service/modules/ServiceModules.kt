@@ -1,6 +1,7 @@
 package com.follow.clash.service.modules
 
 import android.app.Service
+import com.follow.clash.service.EasyTier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +35,7 @@ internal class ServiceModules(private val service: Service) {
             }
             scope = nextScope
             modules = nextModules
+            EasyTier.attach(service)
         } catch (error: Throwable) {
             nextScope.cancel()
             startedModules.asReversed().forEach { module ->
@@ -50,6 +52,7 @@ internal class ServiceModules(private val service: Service) {
         scope = null
         modules = emptyList()
 
+        EasyTier.detach(service)
         currentScope.cancel()
         currentModules.asReversed().forEach { module ->
             runCatching { module.stop() }

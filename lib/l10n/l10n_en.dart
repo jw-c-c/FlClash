@@ -273,6 +273,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tailscale => 'Tailscale';
 
   @override
+  String get easyTierRouting =>
+      'Start FlClash to run EasyTier. Add the EasyTier proxy to a group or send rules to it to reach your network over TCP.';
+
+  @override
+  String get easyTierInvalid =>
+      'Enter a network name, secret, and a peer URL using tcp, udp, quic, ws, or wss.';
+
+  @override
+  String get zashboardControllerUnavailable =>
+      'Enable External Controller in General, then start FlClash before opening Zashboard.';
+
+  @override
   String get tunDesc => 'TUN works only in administrator mode.';
 
   @override

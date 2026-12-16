@@ -1,0 +1,134 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 3549156..238fa01 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2823,7 +2823,9 @@ name = "easytier-android-jni"
+ version = "0.1.0"
+ dependencies = [
+  "android_logger",
++ "async-trait",
+  "easytier",
++ "easytier-core",
+  "easytier-ffi",
+  "jni 0.21.1",
+  "log",
+diff --git a/easytier-contrib/easytier-android-jni/Cargo.toml b/easytier-contrib/easytier-android-jni/Cargo.toml
+index 6cb6805..8cc78ef 100644
+--- a/easytier-contrib/easytier-android-jni/Cargo.toml
++++ b/easytier-contrib/easytier-android-jni/Cargo.toml
+@@ -10,6 +10,8 @@ crate-type = ["cdylib"]
+ [dependencies]
+ # JNI 0.22 changes native entry points to EnvUnowned and Env.
+ jni = "0.21.1"
++async-trait.workspace = true
++easytier-core.workspace = true
+ once_cell.workspace = true
+ log.workspace = true
+ android_logger = "0.15"
+diff --git a/easytier-contrib/easytier-android-jni/src/lib.rs b/easytier-contrib/easytier-android-jni/src/lib.rs
+index 1b9e009..b08b451 100644
+--- a/easytier-contrib/easytier-android-jni/src/lib.rs
++++ b/easytier-contrib/easytier-android-jni/src/lib.rs
+@@ -26,6 +26,8 @@
+ mod callback;
+ mod config_server_api;
+ mod error;
++#[cfg(target_os = "android")]
++mod flclash;
+ mod json_rpc_api;
+ mod logger;
+ mod network_api;
+diff --git a/easytier-core/src/gateway/mod.rs b/easytier-core/src/gateway/mod.rs
+index e1fe074..cd31688 100644
+--- a/easytier-core/src/gateway/mod.rs
++++ b/easytier-core/src/gateway/mod.rs
+@@ -32,3 +32,6 @@ pub use dataplane::{
+ pub(crate) use port_forward::{PortForwardAdapter, PreparedPortForwards};
+ #[cfg(feature = "proxy-smoltcp-stack")]
+ pub(crate) use socks5::Socks5GatewayAdapter;
++
++#[cfg(feature = "proxy-smoltcp-stack")]
++pub use socks5::set_embedded_socks_password;
+diff --git a/easytier-core/src/gateway/socks5/adapter.rs b/easytier-core/src/gateway/socks5/adapter.rs
+index 6dc8911..4ea4539 100644
+--- a/easytier-core/src/gateway/socks5/adapter.rs
++++ b/easytier-core/src/gateway/socks5/adapter.rs
+@@ -30,7 +30,7 @@ use crate::{
+ };
+
+ use super::{
+-    AcceptAuthentication, AsyncTcpConnector, Config, HostSocks5ServerRuntime, Result, Socks5Socket,
++    AsyncTcpConnector, Config, HostSocks5ServerRuntime, Result, Socks5Socket,
+     SocksError, codec::ReplyError,
+ };
+
+@@ -92,10 +92,7 @@ async fn handle_socks5_stream<H, S>(
+     H: VirtualTcpSocketFactory + VirtualTcpListenerFactory + VirtualUdpSocketFactory,
+     S: VirtualTcpSocket,
+ {
+-    let mut config = Config::<AcceptAuthentication>::default();
+-    config.set_request_timeout(10);
+-    config.set_skip_auth(false);
+-    config.set_allow_no_auth(true);
++    let config = Config::embedded();
+
+     let connector = Socks5DataPlaneConnector {
+         data_plane,
+diff --git a/easytier-core/src/gateway/socks5/mod.rs b/easytier-core/src/gateway/socks5/mod.rs
+index dfa2084..8a9e468 100644
+--- a/easytier-core/src/gateway/socks5/mod.rs
++++ b/easytier-core/src/gateway/socks5/mod.rs
+@@ -10,4 +10,5 @@ mod server;
+ pub(crate) use adapter::Socks5GatewayAdapter;
+ pub(crate) use codec::{Result, SocksError};
+ pub(crate) use host::HostSocks5ServerRuntime;
+-pub(crate) use server::{AcceptAuthentication, AsyncTcpConnector, Config, Socks5Socket};
++pub use server::set_embedded_socks_password;
++pub(crate) use server::{AsyncTcpConnector, Config, Socks5Socket};
+diff --git a/easytier-core/src/gateway/socks5/server.rs b/easytier-core/src/gateway/socks5/server.rs
+index 1c6b88d..36a9575 100644
+--- a/easytier-core/src/gateway/socks5/server.rs
++++ b/easytier-core/src/gateway/socks5/server.rs
+@@ -84,6 +84,42 @@ impl Authentication for AcceptAuthentication {
+     }
+ }
+
++#[derive(Clone)]
++pub(crate) struct EmbeddedAuthentication(Option<Arc<str>>);
++
++static EMBEDDED_PASSWORD: std::sync::OnceLock<Arc<str>> = std::sync::OnceLock::new();
++
++pub fn set_embedded_socks_password(password: String) -> bool {
++    EMBEDDED_PASSWORD.set(password.into()).is_ok()
++}
++
++#[async_trait::async_trait]
++impl Authentication for EmbeddedAuthentication {
++    type Item = ();
++
++    async fn authenticate(&self, credentials: Option<(String, String)>) -> Option<()> {
++        let Some(expected) = &self.0 else { return Some(()) };
++        let (user, password) = credentials?;
++        if user != "easytier" || password.len() != expected.len() {
++            return None;
++        }
++        let difference = password.bytes().zip(expected.bytes())
++            .fold(0, |difference, (actual, expected)| difference | (actual ^ expected));
++        (difference == 0).then_some(())
++    }
++}
++
++impl Config<EmbeddedAuthentication> {
++    pub(crate) fn embedded() -> Self {
++        let password = EMBEDDED_PASSWORD.get().cloned();
++        Self {
++            allow_no_auth: password.is_none(),
++            auth: password.map(|password| Arc::new(EmbeddedAuthentication(Some(password)))),
++            ..Self::default()
++        }
++    }
++}
++
+ impl<A: Authentication> Config<A> {
+     /// How much time it should wait until the request timeout.
+     pub fn set_request_timeout(&mut self, n: u64) -> &mut Self {

@@ -272,6 +272,18 @@ class AppLocalizationsKo extends AppLocalizations {
   String get tailscale => 'Tailscale';
 
   @override
+  String get easyTierRouting =>
+      'FlClash를 시작하면 EasyTier가 실행됩니다. EasyTier 프록시를 그룹에 추가하거나 규칙의 대상으로 지정하면 TCP를 통해 네트워크에 연결할 수 있습니다.';
+
+  @override
+  String get easyTierInvalid =>
+      '네트워크 이름, 비밀 키, 그리고 tcp, udp, quic, ws 또는 wss를 사용하는 피어 URL을 입력하세요.';
+
+  @override
+  String get zashboardControllerUnavailable =>
+      '일반 설정에서 외부 컨트롤러를 켠 다음 FlClash를 시작하고 Zashboard를 여세요.';
+
+  @override
   String get tunDesc => 'TUN은 관리자 모드에서만 작동합니다.';
 
   @override

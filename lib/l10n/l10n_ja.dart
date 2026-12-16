@@ -272,6 +272,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get tailscale => 'Tailscale';
 
   @override
+  String get easyTierRouting =>
+      'FlClash を起動すると EasyTier が動きます。EasyTier プロキシをグループに追加するか、ルールの宛先に指定すると、TCP でネットワークに接続できます。';
+
+  @override
+  String get easyTierInvalid =>
+      'ネットワーク名、シークレット、tcp、udp、quic、ws、wss のいずれかを使うピア URL を入力してください。';
+
+  @override
+  String get zashboardControllerUnavailable =>
+      '「一般」で外部コントローラーを有効にし、FlClash を起動してから Zashboard を開いてください。';
+
+  @override
   String get tunDesc => 'TUN は管理者モードでのみ有効です。';
 
   @override

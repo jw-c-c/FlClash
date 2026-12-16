@@ -272,6 +272,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tailscale => 'Tailscale';
 
   @override
+  String get easyTierRouting =>
+      '启动 FlClash 后运行 EasyTier。将 EasyTier 节点加入代理组，或用规则指向该节点，即可通过 TCP 访问组网。';
+
+  @override
+  String get easyTierInvalid =>
+      '请输入网络名称、密钥，以及使用 tcp、udp、quic、ws 或 wss 的对等节点地址。';
+
+  @override
+  String get zashboardControllerUnavailable =>
+      '请在「常规」中开启「外部控制器」，启动 FlClash 后再打开 Zashboard。';
+
+  @override
   String get tunDesc => '虚拟网卡仅在管理员模式生效。';
 
   @override
