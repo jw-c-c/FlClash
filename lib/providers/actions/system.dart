@@ -41,6 +41,59 @@ class SystemAction extends _$SystemAction {
     return app?.openCertificateSettings(userCredentials: userCredentials);
   }
 
+  Future<Map<String, Object?>?> getEasyTier() async => app?.getEasyTier();
+
+  Future<void> saveEasyTier({
+    required bool enabled,
+    required String network,
+    required String secret,
+    required String peer,
+  }) async => app?.saveEasyTier(
+    enabled: enabled,
+    network: network,
+    secret: secret,
+    peer: peer,
+  );
+
+  Future<void> showAndroidToast(String message) async {
+    await app?.tip(message);
+  }
+
+  Future<bool> openZashboard() async {
+    final android = app;
+    final config = ref.read(patchClashConfigProvider);
+    if (android == null ||
+        config.externalController != ExternalControllerStatus.open ||
+        config.secret.isEmpty) {
+      return false;
+    }
+    const timeout = Duration(seconds: 2);
+    final client = HttpClient()..connectionTimeout = timeout;
+    try {
+      final request = await client.getUrl(
+        Uri.http(ExternalControllerStatus.open.value, '/version'),
+      );
+      request.headers.set(
+        HttpHeaders.authorizationHeader,
+        'Bearer ${config.secret}',
+      );
+      final response = await request.close().timeout(timeout);
+      if (response.statusCode != HttpStatus.ok) return false;
+      final body = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(timeout);
+      final data = jsonDecode(body);
+      if (data is! Map || data['version'] is! String) return false;
+      await android.openZashboard(config.secret);
+      return true;
+    } on Exception {
+      return false;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<void> handleExit([bool needSave = true]) {
     ref.read(runClockProvider.notifier).endFeedForExit();
     final coordinator = _exitCoordinator ??= SystemExitCoordinator(

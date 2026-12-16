@@ -238,6 +238,24 @@ class App extends AppIconSource {
     return methodChannel.invokeMethod<int>('installPackage', {'path': path});
   }
 
+  Future<Map<String, Object?>?> getEasyTier() =>
+      methodChannel.invokeMapMethod<String, Object?>('getEasyTier');
+
+  Future<void> saveEasyTier({
+    required bool enabled,
+    required String network,
+    required String secret,
+    required String peer,
+  }) => methodChannel.invokeMethod<void>('saveEasyTier', {
+    'enabled': enabled,
+    'network': network,
+    'secret': secret,
+    'peer': peer,
+  });
+
+  Future<void> openZashboard(String secret) =>
+      methodChannel.invokeMethod<void>('openZashboard', secret);
+
   Future<bool?> openAppSettings() async {
     if (!Platform.isAndroid) return false;
     return methodChannel.invokeMethod<bool>('openAppSettings');

@@ -37,6 +37,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+
       - uses: nttld/setup-ndk@v1
         id: ndk
         with:
@@ -54,7 +58,6 @@ jobs:
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: |
-          sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
           sudo apt-get update
           sudo apt-get install -y libclang-dev protobuf-compiler
           rustup toolchain install 1.100.0 --profile minimal
