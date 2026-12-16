@@ -86,15 +86,15 @@ index dfa2084..8a9e468 100644
 +pub use server::set_embedded_socks_password;
 +pub(crate) use server::{AsyncTcpConnector, Config, Socks5Socket};
 diff --git a/easytier-core/src/gateway/socks5/server.rs b/easytier-core/src/gateway/socks5/server.rs
-index 1c6b88d..36a9575 100644
+index 1c6b88d..e1a05bc 100644
 --- a/easytier-core/src/gateway/socks5/server.rs
 +++ b/easytier-core/src/gateway/socks5/server.rs
-@@ -84,6 +84,42 @@ impl Authentication for AcceptAuthentication {
+@@ -84,6 +84,46 @@ impl Authentication for AcceptAuthentication {
      }
  }
 
 +#[derive(Clone)]
-+pub(crate) struct EmbeddedAuthentication(Option<Arc<str>>);
++pub(crate) struct EmbeddedAuthentication(Arc<str>);
 +
 +static EMBEDDED_PASSWORD: std::sync::OnceLock<Arc<str>> = std::sync::OnceLock::new();
 +
@@ -107,13 +107,17 @@ index 1c6b88d..36a9575 100644
 +    type Item = ();
 +
 +    async fn authenticate(&self, credentials: Option<(String, String)>) -> Option<()> {
-+        let Some(expected) = &self.0 else { return Some(()) };
++        let expected = &self.0;
 +        let (user, password) = credentials?;
 +        if user != "easytier" || password.len() != expected.len() {
 +            return None;
 +        }
-+        let difference = password.bytes().zip(expected.bytes())
-+            .fold(0, |difference, (actual, expected)| difference | (actual ^ expected));
++        let difference = password
++            .bytes()
++            .zip(expected.bytes())
++            .fold(0, |difference, (actual, expected)| {
++                difference | (actual ^ expected)
++            });
 +        (difference == 0).then_some(())
 +    }
 +}
@@ -123,7 +127,7 @@ index 1c6b88d..36a9575 100644
 +        let password = EMBEDDED_PASSWORD.get().cloned();
 +        Self {
 +            allow_no_auth: password.is_none(),
-+            auth: password.map(|password| Arc::new(EmbeddedAuthentication(Some(password)))),
++            auth: password.map(|password| Arc::new(EmbeddedAuthentication(password))),
 +            ..Self::default()
 +        }
 +    }
@@ -132,3 +136,11 @@ index 1c6b88d..36a9575 100644
  impl<A: Authentication> Config<A> {
      /// How much time it should wait until the request timeout.
      pub fn set_request_timeout(&mut self, n: u64) -> &mut Self {
+@@ -354,7 +394,6 @@ impl<T: AsyncRead + AsyncWrite + Unpin, A: Authentication, C: AsyncTcpConnector>
+             .read_exact(&mut password)
+             .await
+             .context("Can't get password.")?;
+-        debug!("password bytes: {:?}", &password);
+
+         let username = String::from_utf8(username).context("Failed to convert username")?;
+         let password = String::from_utf8(password).context("Failed to convert password")?;
