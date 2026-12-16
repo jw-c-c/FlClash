@@ -54,6 +54,14 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      - name: Download and verify Gradle
+        run: |
+          distribution="$RUNNER_TEMP/gradle-9.8.0-bin.zip"
+          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 15 --max-time 180 \
+            -o "$distribution" https://services.gradle.org/distributions/gradle-9.8.0-bin.zip
+          echo "bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c  $distribution" | sha256sum -c -
+          sed -i "s|^distributionUrl=.*|distributionUrl=file://$distribution|" android/gradle/wrapper/gradle-wrapper.properties
+
       - name: Prepare Android components
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
@@ -65,7 +73,32 @@ jobs:
           curl -fsSL --retry 3 -o concord/assets/ca-certificates.crt https://curl.se/ca/cacert-2026-09-25.pem
           echo 'a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505  concord/assets/ca-certificates.crt' | sha256sum -c -
           bash tool/android/bundle-zashboard.sh
-          bash tool/android/build-easytier.sh
+
+      - name: Restore EasyTier library
+        id: easytier
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            android/service/src/main/jniLibs/arm64-v8a/libeasytier_android_jni.so
+            android/app/src/main/assets/easytier-LICENSE
+          key: easytier-arm64-r28c-rust-1.100-${{ hashFiles('tool/android/build-easytier.sh', 'tool/android/easytier.patch', 'tool/android/easytier-jni.rs') }}
+
+      - name: Build EasyTier library
+        if: steps.easytier.outputs.cache-hit != 'true'
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          CARGO_PROFILE_RELEASE_LTO: thin
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '8'
+        run: bash tool/android/build-easytier.sh
+
+      - name: Cache EasyTier library
+        if: steps.easytier.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            android/service/src/main/jniLibs/arm64-v8a/libeasytier_android_jni.so
+            android/app/src/main/assets/easytier-LICENSE
+          key: ${{ steps.easytier.outputs.cache-primary-key }}
 
       - name: Configure APK signing
         env:
@@ -94,7 +127,7 @@ jobs:
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos
-          flutter build apk --release --target-platform android-arm64 --split-per-abi
+          flutter build apk --no-pub --release --target-platform android-arm64 --split-per-abi
           mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$APK_NAME"
           build_tools="$ANDROID_HOME/build-tools/37.0.0"
           "$build_tools/apksigner" verify "$APK_NAME"
