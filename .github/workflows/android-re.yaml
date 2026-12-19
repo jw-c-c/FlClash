@@ -73,6 +73,10 @@ jobs:
           curl -fsSL --retry 3 -o concord/assets/ca-certificates.crt https://curl.se/ca/cacert-2026-09-25.pem
           echo 'a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505  concord/assets/ca-certificates.crt' | sha256sum -c -
           bash tool/android/bundle-zashboard.sh
+          cc -Wall -Werror -pthread tool/android/mesh_test.c -o "$RUNNER_TEMP/mesh-test"
+          "$RUNNER_TEMP/mesh-test"
+          bash tool/android/build-mesh.sh
+          git -C concord apply ../tool/android/concord-panel.patch
 
       - name: Restore EasyTier library
         id: easytier
@@ -136,6 +140,7 @@ jobs:
           grep -Ex "native-code: 'arm64-v8a'[[:blank:]]*" apk-badging.txt
           unzip -Z1 "$APK_NAME" > apk-entries.txt
           grep -Fx 'lib/arm64-v8a/libeasytier_android_jni.so' apk-entries.txt
+          grep -Fx 'lib/arm64-v8a/libmesh_bridge.so' apk-entries.txt
           grep -Fx 'assets/zashboard/index.html' apk-entries.txt
 
       - name: Publish direct APK download

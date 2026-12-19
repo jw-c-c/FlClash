@@ -12,3 +12,4 @@
 -keepclassmembers class * implements com.easytier.jni.SocketProtector {
     boolean protect(int);
 }
+-keep class com.easytier.jni.MeshBridge { *; }

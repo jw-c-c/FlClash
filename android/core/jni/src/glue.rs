@@ -259,3 +259,17 @@ pub fn adopt_fd<'local>(mut env: EnvUnowned<'local>, _class: JObject<'local>, fd
     })
     .resolve::<Logcat>()
 }
+
+#[jni_mangle("com.follow.clash.core.mobile.Mobile")]
+pub fn panel<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JObject<'local>,
+    high: jlong,
+    low: jlong,
+    start: jint,
+) -> jint {
+    env.with_env(|_| -> Result<jint, Error> {
+        Ok(unsafe { concord::concord_panel(high as u64, low as u64, start) })
+    })
+    .resolve::<Logcat>()
+}

@@ -11,6 +11,9 @@ object Mobile {
     fun touch() {}
 
     @JvmStatic
+    external fun panel(high: Long, low: Long, start: Int): Int
+
+    @JvmStatic
     external fun openSession(receiver: FrameReceiver): Long
 
     @JvmStatic

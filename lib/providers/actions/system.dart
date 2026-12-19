@@ -48,49 +48,32 @@ class SystemAction extends _$SystemAction {
     required String network,
     required String secret,
     required String peer,
-  }) async => app?.saveEasyTier(
-    enabled: enabled,
-    network: network,
-    secret: secret,
-    peer: peer,
-  );
-
-  Future<void> showAndroidToast(String message) async {
-    await app?.tip(message);
+  }) async {
+    final wasEnabled = (await getEasyTier())?['enabled'] == true;
+    await app?.saveEasyTier(
+      enabled: enabled,
+      network: network,
+      secret: secret,
+      peer: peer,
+    );
+    if (!ref.mounted || wasEnabled == enabled) return;
+    final id = ref.read(androidServiceViewProvider).last?.run;
+    final options = ref.read(vpnOptionsProvider).value?.effective;
+    if (id == null || options == null || !options.enable) return;
+    await ref.read(setupActionProvider.notifier).restartVpn((
+      id: id,
+      options: options,
+    ), meshChanged: true);
   }
 
   Future<bool> openZashboard() async {
     final android = app;
-    final config = ref.read(patchClashConfigProvider);
-    if (android == null ||
-        config.externalController != ExternalControllerStatus.open ||
-        config.secret.isEmpty) {
-      return false;
-    }
-    const timeout = Duration(seconds: 2);
-    final client = HttpClient()..connectionTimeout = timeout;
+    if (android == null || ref.read(safeModeProvider)) return false;
     try {
-      final request = await client.getUrl(
-        Uri.http(ExternalControllerStatus.open.value, '/version'),
-      );
-      request.headers.set(
-        HttpHeaders.authorizationHeader,
-        'Bearer ${config.secret}',
-      );
-      final response = await request.close().timeout(timeout);
-      if (response.statusCode != HttpStatus.ok) return false;
-      final body = await response
-          .transform(utf8.decoder)
-          .join()
-          .timeout(timeout);
-      final data = jsonDecode(body);
-      if (data is! Map || data['version'] is! String) return false;
-      await android.openZashboard(config.secret);
+      await android.openZashboard();
       return true;
     } on Exception {
       return false;
-    } finally {
-      client.close(force: true);
     }
   }
 

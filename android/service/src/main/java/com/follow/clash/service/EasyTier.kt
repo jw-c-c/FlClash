@@ -3,38 +3,40 @@ package com.follow.clash.service
 import android.app.Service
 import android.content.Context
 import android.net.VpnService
+import android.os.ParcelFileDescriptor
 import com.easytier.jni.EasyTierJNI
+import com.easytier.jni.MeshBridge
 import com.follow.clash.common.GlobalState
 import com.google.gson.Gson
+import org.json.JSONObject
 import java.net.URI
-import java.security.SecureRandom
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 object EasyTier {
     private const val INSTANCE = "flclash-re"
-    private const val SOCKS_PORT = 17890
     private val json = Gson()
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newSingleThreadScheduledExecutor()
     private val preferences
         get() = GlobalState.application.getSharedPreferences("easytier", Context.MODE_PRIVATE)
+    val enabled get() = preferences.getBoolean("enabled", false)
 
-    @Volatile private var owner: Service? = null
-    private var attached: Service? = null
+    private data class Link(val service: VpnService, val mesh: ParcelFileDescriptor, val control: ParcelFileDescriptor)
+    private data class State(val status: String, val address: String = "", val peers: List<Map<String, String>> = emptyList())
+
+    @Volatile private var link: Link? = null
+    @Volatile private var state = State("stopped")
+    private var owner: Service? = null
     private var active: Settings? = null
+    private var attached = false
     private var initialized = false
-    @Volatile private var status = "stopped"
 
-    private data class Settings(
-        val enabled: Boolean,
-        val network: String,
-        val secret: String,
-        val peer: String,
-    ) {
+    private data class Settings(val network: String, val secret: String, val peer: String) {
         fun toml() = """
             instance_name = "$INSTANCE"
+            hostname = ${json.toJson(android.os.Build.MODEL)}
             dhcp = true
             listeners = []
-            socks5_proxy = "socks5://127.0.0.1:$SOCKS_PORT"
 
             [network_identity]
             network_name = ${json.toJson(network)}
@@ -44,43 +46,28 @@ object EasyTier {
             uri = ${json.toJson(peer)}
 
             [flags]
-            no_tun = true
-            use_smoltcp = true
+            no_tun = false
+            mtu = 1300
         """.trimIndent()
     }
 
     private fun settings() = Settings(
-        enabled = preferences.getBoolean("enabled", false),
         network = preferences.getString("network", "").orEmpty(),
         secret = preferences.getString("secret", "").orEmpty(),
         peer = preferences.getString("peer", "").orEmpty(),
     )
 
-    @Synchronized
-    private fun password(): String {
-        preferences.getString("socksPassword", null)?.let { return it }
-        val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        val password = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        check(preferences.edit().putString("socksPassword", password).commit())
-        return password
-    }
-
     fun snapshot(): Map<String, Any> {
         val config = settings()
+        val current = state
         return mapOf(
-            "enabled" to config.enabled,
+            "enabled" to enabled,
             "network" to config.network,
             "secret" to config.secret,
             "peer" to config.peer,
-            "status" to status,
-            "proxy" to mapOf(
-                "name" to "EasyTier",
-                "type" to "socks5",
-                "server" to "127.0.0.1",
-                "port" to SOCKS_PORT,
-                "username" to "easytier",
-                "password" to password(),
-            ),
+            "status" to current.status,
+            "address" to current.address,
+            "peers" to current.peers,
         )
     }
 
@@ -95,55 +82,117 @@ object EasyTier {
         executor.execute(::reconcile)
     }
 
-    @Synchronized
-    internal fun attach(service: Service) {
-        owner = service
-        executor.execute(::reconcile)
+    init {
+        executor.scheduleWithFixedDelay({
+            if (active != null) {
+                try {
+                    refresh()
+                } catch (_: Exception) {
+                    link?.let { MeshBridge.routes(it.control.fd, intArrayOf(0)) }
+                    state = State("failed")
+                }
+            }
+        }, 1, 2, TimeUnit.SECONDS)
     }
 
-    @Synchronized
-    internal fun detach(service: Service) {
+    internal fun attach(service: Service) = executor.execute {
+        owner = service
+        reconcile()
+    }
+
+    internal fun bridge(service: VpnService, tun: Int): Int {
+        val fds = checkNotNull(MeshBridge.start(tun))
+        val next = Link(service, ParcelFileDescriptor.adoptFd(fds[1]), ParcelFileDescriptor.adoptFd(fds[2]))
+        executor.execute {
+            if (owner === service) {
+                release()
+                link = next
+                reconcile()
+            } else {
+                next.mesh.close()
+                next.control.close()
+            }
+        }
+        return fds[0]
+    }
+
+    internal fun detach(service: Service) = executor.execute {
         if (owner === service) {
             owner = null
-            executor.execute(::reconcile)
+            release()
         }
     }
 
-    private fun protect(fd: Int): Boolean = when (val service = owner) {
-        is VpnService -> service.protect(fd)
-        null -> false
-        else -> true
+    private fun release() {
+        val old = link
+        link = null
+        try {
+            reconcile()
+        } finally {
+            old?.mesh?.close()
+            old?.control?.close()
+        }
     }
 
+    private fun protect(fd: Int) = link?.service?.protect(fd) == true
+
     private fun reconcile() {
-        val service = owner
-        val config = settings()
-        if (service != null && attached === service && active == config) return
+        val config = settings().takeIf { enabled && link != null }
+        if (active != null && active == config && state.status != "failed") return
         try {
             if (active != null) {
+                link?.let { MeshBridge.routes(it.control.fd, intArrayOf(0)) }
                 check(EasyTierJNI.deleteNetworkInstance(INSTANCE) == 0)
                 active = null
-                attached = null
+                attached = false
             }
-            if (service == null || !config.enabled) {
-                status = "stopped"
+            if (config == null) {
+                state = State(if (enabled && owner != null) "vpn" else "stopped")
                 return
             }
-            status = "starting"
+            state = State("starting")
             if (!initialized) {
-                check(EasyTierJNI.initialize(::protect, password()))
+                check(EasyTierJNI.initialize(::protect))
                 initialized = true
             }
             check(EasyTierJNI.runNetworkInstance(config.toml()) == 0)
             active = config
-            attached = service
-            status = "running"
         } catch (_: Exception) {
-            status = "failed"
-            GlobalState.log("EasyTier could not apply its network settings")
+            state = State("failed")
         } catch (_: LinkageError) {
-            status = "failed"
-            GlobalState.log("EasyTier native library is unavailable")
+            state = State("failed")
         }
+    }
+
+    private fun JSONObject.ip(key: String) =
+        optJSONObject(key)?.optJSONObject("address")?.optLong("addr")?.toInt() ?: 0
+
+    private fun dotted(ip: Int) = listOf(24, 16, 8, 0).joinToString(".") { ((ip ushr it) and 255).toString() }
+
+    private fun refresh() {
+        val current = link ?: return
+        val info = JSONObject(checkNotNull(EasyTierJNI.collectNetworkInfos(1)))
+            .getJSONObject("map").getJSONObject(INSTANCE)
+        check(info.optBoolean("running"))
+        val local = info.optJSONObject("my_node_info")?.ip("virtual_ipv4") ?: 0
+        if (local == 0) {
+            MeshBridge.routes(current.control.fd, intArrayOf(0))
+            state = State("starting")
+            return
+        }
+        if (!attached) {
+            check(EasyTierJNI.setTunFd(INSTANCE, current.mesh.fd) == 0)
+            attached = true
+        }
+        val routes = info.optJSONArray("routes")
+        val peers = linkedMapOf<Int, Map<String, String>>()
+        if (routes != null) for (i in 0 until routes.length()) {
+            val route = routes.getJSONObject(i)
+            val ip = route.ip("ipv4_addr")
+            if (ip == 0 || ip == local || (ip ushr 24) in setOf(0, 127, 224, 255) || ip ushr 17 == 0x6309) continue
+            peers[ip] = mapOf("name" to route.optString("hostname"), "address" to dotted(ip))
+        }
+        check(MeshBridge.routes(current.control.fd, (listOf(local) + peers.keys).toIntArray()))
+        state = State(if (peers.isEmpty()) "waiting" else "connected", dotted(local), peers.values.toList())
     }
 }

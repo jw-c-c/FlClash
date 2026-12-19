@@ -276,7 +276,8 @@ final class _AndroidRun extends _RunDispatch {
               requested.isLoading ||
               options != state.vpnOptions?.effective ||
               options != requested.value?.effective ||
-              options == observed?.actual?.options.effective) {
+              (!restart.meshChanged &&
+                  options == observed?.actual?.options.effective)) {
             return null;
           }
           return _service.restart(revision, restart.target.id);

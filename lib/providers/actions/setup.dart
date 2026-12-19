@@ -458,11 +458,18 @@ class SetupAction extends _$SetupAction
         !observed.wanted;
   }
 
-  Future<void> restartVpn(VpnRestartTarget target) async {
+  Future<void> restartVpn(
+    VpnRestartTarget target, {
+    bool meshChanged = false,
+  }) async {
     final dispatch = _dispatch;
     final run = _latestRunRequest;
     if (dispatch is! _AndroidRun || run == null) return;
-    final restart = _VpnRestart(target, dispatch._service.frames.generation);
+    final restart = _VpnRestart(
+      target,
+      dispatch._service.frames.generation,
+      meshChanged,
+    );
     final control = run.revision;
     final task = _preparing;
     if (task == null) await _initialRun;

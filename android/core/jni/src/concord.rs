@@ -25,6 +25,7 @@ pub type Deliver = unsafe extern "C" fn(context: *mut c_void, data: *const u8, l
 
 #[link(name = "concord")]
 unsafe extern "C" {
+    pub fn concord_panel(high: u64, low: u64, open: i32) -> i32;
     pub fn concord_start(on_thread_start: Option<Callback>, context: *mut c_void) -> i32;
     pub fn concord_set_platform_host(host: *const PlatformHost) -> i32;
     pub fn concord_open_callback(

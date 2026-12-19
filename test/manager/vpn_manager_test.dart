@@ -22,7 +22,10 @@ class _RestartRecordingSetupAction extends SetupAction {
   int restarts = 0;
 
   @override
-  Future<void> restartVpn(VpnRestartTarget target) async {
+  Future<void> restartVpn(
+    VpnRestartTarget target, {
+    bool meshChanged = false,
+  }) async {
     expect(target.id, (generation: 1, serial: 1));
     restarts++;
   }

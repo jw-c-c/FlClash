@@ -86,3 +86,4 @@ devtools_options.yaml
 /android/app/src/main/assets/zashboard/
 /android/service/src/main/jniLibs/arm64-v8a/libeasytier_android_jni.so
 /android/app/src/main/assets/easytier-LICENSE
+/android/service/src/main/jniLibs/arm64-v8a/libmesh_bridge.so

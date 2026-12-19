@@ -7,7 +7,8 @@ sealed class _Dispatch {}
 enum _DispatchPhase implements _Dispatch { stop, start, paused, sent, stopped }
 
 final class _VpnRestart implements _Dispatch {
-  const _VpnRestart(this.target, this.session);
+  const _VpnRestart(this.target, this.session, this.meshChanged);
+  final bool meshChanged;
   final VpnRestartTarget target;
   final int? session;
 }

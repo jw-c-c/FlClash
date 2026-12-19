@@ -13,16 +13,25 @@ import android.webkit.WebViewClient
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.io.IOException
+import java.security.SecureRandom
+import com.follow.clash.core.mobile.Mobile
 
 class ZashboardActivity : Activity() {
+    private val random = SecureRandom()
+    private val high = random.nextLong()
+    private val low = random.nextLong()
+    private var port = 0
     private var panel: WebView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val secret = intent.getStringExtra(EXTRA_SECRET)?.takeIf(String::isNotEmpty) ?: run {
+        port = Mobile.panel(high, low, 1)
+        if (port == 0) {
+            android.widget.Toast.makeText(this, "Zashboard: Concord unavailable", android.widget.Toast.LENGTH_LONG).show()
             finish()
             return
         }
+        val secret = "%016x%016x".format(java.util.Locale.ROOT, high, low)
         val webView = WebView(this)
         panel = webView
         webView.settings.apply {
@@ -48,7 +57,7 @@ class ZashboardActivity : Activity() {
                         null,
                         200,
                         "OK",
-                        mapOf("Content-Security-Policy" to PANEL_POLICY, "Cache-Control" to "no-store"),
+                        mapOf("Content-Security-Policy" to PANEL_POLICY.replace("{port}", port.toString()), "Cache-Control" to "no-store"),
                         assets.open("zashboard/$relative"),
                     )
                 } catch (_: IOException) {
@@ -64,13 +73,13 @@ class ZashboardActivity : Activity() {
         }
         val connection = Uri.Builder()
             .appendQueryParameter("hostname", HOST)
-            .appendQueryParameter("port", PORT.toString())
+            .appendQueryParameter("port", port.toString())
             .appendQueryParameter("secret", secret)
             .appendQueryParameter("disableUpgradeCore", "1")
             .appendQueryParameter("disableTunMode", "1")
             .build()
             .encodedQuery
-        webView.loadUrl("http://$HOST:$PORT${PANEL_PATH}index.html#/?$connection")
+        webView.loadUrl("http://$HOST:$port${PANEL_PATH}index.html#/?$connection")
     }
 
     override fun onDestroy() {
@@ -79,11 +88,12 @@ class ZashboardActivity : Activity() {
             it.destroy()
         }
         panel = null
+        if (port != 0) Mobile.panel(high, low, 0)
         super.onDestroy()
     }
 
     private fun isController(url: Uri) =
-        url.scheme == "http" && url.host == HOST && url.port == PORT
+        url.scheme == "http" && url.host == HOST && url.port == this.port
 
     private fun rejected() = WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), null)
 
@@ -102,17 +112,15 @@ class ZashboardActivity : Activity() {
     }
 
     companion object {
-        private const val EXTRA_SECRET = "controllerSecret"
         private const val HOST = "127.0.0.1"
-        private const val PORT = 9090
         private const val PANEL_PATH = "/_flclash_zashboard/"
         private const val PANEL_POLICY =
             "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
-                "img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' ws://127.0.0.1:9090; " +
+                "img-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' ws://127.0.0.1:{port}; " +
                 "frame-src 'none'; base-uri 'none'; form-action 'none'"
 
-        fun open(context: Context, secret: String) {
-            context.startActivity(Intent(context, ZashboardActivity::class.java).putExtra(EXTRA_SECRET, secret))
+        fun open(context: Context) {
+            context.startActivity(Intent(context, ZashboardActivity::class.java))
         }
     }
 }

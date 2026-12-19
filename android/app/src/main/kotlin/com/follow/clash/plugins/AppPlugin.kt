@@ -166,11 +166,10 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
 
             "openZashboard" -> {
                 val host = activity
-                val secret = call.arguments as? String
-                if (host == null || secret.isNullOrEmpty()) {
+                if (host == null) {
                     result.error("ZASHBOARD_UNAVAILABLE", null, null)
                 } else {
-                    ZashboardActivity.open(host, secret)
+                    ZashboardActivity.open(host)
                     result.success(null)
                 }
             }

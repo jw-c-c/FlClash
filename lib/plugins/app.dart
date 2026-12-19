@@ -253,8 +253,8 @@ class App extends AppIconSource {
     'peer': peer,
   });
 
-  Future<void> openZashboard(String secret) =>
-      methodChannel.invokeMethod<void>('openZashboard', secret);
+  Future<void> openZashboard() =>
+      methodChannel.invokeMethod<void>('openZashboard');
 
   Future<bool?> openAppSettings() async {
     if (!Platform.isAndroid) return false;

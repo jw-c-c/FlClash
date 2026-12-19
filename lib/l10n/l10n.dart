@@ -618,8 +618,14 @@ abstract class AppLocalizations {
   /// No description provided for @easyTierRouting.
   ///
   /// In en, this message translates to:
-  /// **'Start FlClash to run EasyTier. Add the EasyTier proxy to a group or send rules to it to reach your network over TCP.'**
+  /// **'In VPN mode, traffic to peer IPv4 addresses goes through EasyTier automatically. FlClash handles other traffic. Toggling EasyTier restarts the VPN. Tap an address to copy it.'**
   String get easyTierRouting;
+
+  /// No description provided for @easyTierVpn.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable VPN mode and restart the FlClash service.'**
+  String get easyTierVpn;
 
   /// No description provided for @easyTierInvalid.
   ///
@@ -630,7 +636,7 @@ abstract class AppLocalizations {
   /// No description provided for @zashboardControllerUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Enable External Controller in General, then start FlClash before opening Zashboard.'**
+  /// **'Unable to open the built-in panel. Start the core and leave safe mode.'**
   String get zashboardControllerUnavailable;
 
   /// No description provided for @tunDesc.

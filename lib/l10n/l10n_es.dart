@@ -274,7 +274,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get easyTierRouting =>
-      'Inicia FlClash para ejecutar EasyTier. Añade el proxy EasyTier a un grupo o dirige reglas hacia él para acceder a la red por TCP.';
+      'En modo VPN, EasyTier gestiona las IPv4 de los pares y FlClash el resto. El interruptor reinicia la VPN. Toca una dirección para copiarla.';
+
+  @override
+  String get easyTierVpn =>
+      'Activa el modo VPN y reinicia el servicio FlClash.';
 
   @override
   String get easyTierInvalid =>
@@ -282,7 +286,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get zashboardControllerUnavailable =>
-      'Activa el controlador externo en General e inicia FlClash antes de abrir Zashboard.';
+      'No se pudo abrir el panel integrado. Inicia el núcleo y sal del modo seguro.';
 
   @override
   String get tunDesc => 'TUN solo funciona en modo administrador.';

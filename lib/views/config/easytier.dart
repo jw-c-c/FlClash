@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/features/form/form.dart';
-import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
@@ -89,36 +88,16 @@ class _EasyTierViewState extends ConsumerState<EasyTierView> {
     }
   }
 
-  Future<void> _addProxy(Map<Object?, Object?> definition) async {
-    final l = context.appLocalizations;
-    final proxies = await ref.read(customProxiesProvider.future);
-    if (!mounted) return;
-    final existing = proxies.where((proxy) => proxy.name == 'EasyTier');
-    if (existing.isNotEmpty) {
-      await dialogs.showAlert(message: TextSpan(text: l.existsTip('EasyTier')));
-      return;
-    }
-    ref
-        .read(customProxiesProvider.notifier)
-        .put(CustomProxy.fromDefinition(definition));
-    unawaited(
-      ref.read(clashProvidersActionProvider.notifier).applyIfProxiesNamed({
-        'EasyTier',
-      }),
-    );
-    await ref
-        .read(systemActionProvider.notifier)
-        .showAndroidToast(l.addedToLocalProxies('EasyTier'));
-  }
-
   @override
   Widget build(BuildContext context) {
     final l = context.appLocalizations;
     final settings = _settings;
     final enabled = settings?['enabled'] == true;
     final status = switch (settings?['status']) {
-      'running' => l.running,
-      'starting' => l.coreStarting,
+      'connected' => l.connected,
+      'waiting' => l.tailnetEmpty,
+      'vpn' => l.easyTierVpn,
+      'starting' => l.connecting,
       'failed' => l.initFailed,
       _ => l.notRunning,
     };
@@ -148,11 +127,35 @@ class _EasyTierViewState extends ConsumerState<EasyTierView> {
                   subtitle: Text(settings['network'] as String),
                   onTap: () => _edit(enabled: enabled),
                 ),
+              ],
+            ),
+          if (settings?['address'] case final String address
+              when enabled && address.isNotEmpty)
+            generateSection(
+              title: l.tailnetThisDevice,
+              items: [
                 ListItem(
-                  title: Text(l.addToLocalProxies),
-                  onTap: () =>
-                      _addProxy(settings['proxy'] as Map<Object?, Object?>),
+                  title: Text(l.ipAddress),
+                  subtitle: Text(address),
+                  onTap: () => dialogs.copy(address),
                 ),
+              ],
+            ),
+          if (settings?['peers'] case final List<Object?> peers
+              when enabled && peers.isNotEmpty)
+            generateSection(
+              title: l.peerInfo,
+              items: [
+                for (final peer in peers.whereType<Map<Object?, Object?>>())
+                  if (peer case {
+                    'name': final String name,
+                    'address': final String ip,
+                  })
+                    ListItem(
+                      title: Text(name.isEmpty ? 'EasyTier' : name),
+                      subtitle: Text(ip),
+                      onTap: () => dialogs.copy(ip),
+                    ),
               ],
             ),
         ],

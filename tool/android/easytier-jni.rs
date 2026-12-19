@@ -3,7 +3,7 @@ use std::{io, sync::Arc};
 use easytier::socket_protector::{NativeSocketProtector, set_native_socket_protector};
 use jni::{
     JNIEnv, JavaVM,
-    objects::{GlobalRef, JClass, JObject, JString, JValue},
+    objects::{GlobalRef, JClass, JObject, JValue},
     sys::{JNI_FALSE, JNI_TRUE, jboolean},
 };
 
@@ -32,21 +32,16 @@ impl NativeSocketProtector for Protector {
 
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_easytier_jni_EasyTierJNI_initialize(
-    mut env: JNIEnv,
+    env: JNIEnv,
     _class: JClass,
     callback: JObject,
-    password: JString,
 ) -> jboolean {
-    let (Ok(vm), Ok(callback), Ok(password)) = (
+    let (Ok(vm), Ok(callback)) = (
         env.get_java_vm(),
         env.new_global_ref(callback),
-        env.get_string(&password),
     ) else {
         return JNI_FALSE;
     };
-    if !easytier_core::gateway::set_embedded_socks_password(password.into()) {
-        return JNI_FALSE;
-    }
     set_native_socket_protector(Some(Arc::new(Protector { vm, callback })));
     JNI_TRUE
 }

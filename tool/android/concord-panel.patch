@@ -1,0 +1,72 @@
+--- a/crates/controller/src/lib.rs
++++ b/crates/controller/src/lib.rs
+@@ -167,3 +167,21 @@
+     http::cors(&headers, &method, cors, &mut response);
+     response
+ }
++
++pub async fn serve_panel(
++    control: Arc<Control>,
++    listener: std::net::TcpListener,
++    secret: String,
++    stop: CancellationToken,
++) {
++    let Ok(listener) = TcpListener::from_std(listener) else { return };
++    let settings = ControllerSettings { secret, ..Default::default() };
++    let tracker = TaskTracker::new();
++    let sessions = Tasks::current(tracker.clone(), stop.clone());
++    tokio::select! {
++        never = run(control, listener, &settings, sessions) => match never {},
++        () = stop.cancelled() => {}
++    }
++    tracker.close();
++    tracker.wait().await;
++}
+--- a/bins/android/src/core.rs
++++ b/bins/android/src/core.rs
+@@ -199,3 +199,15 @@
+         assert!(!core.platform.has_host());
+     }
+ }
++
++impl<C: PlatformHost> Core<C> {
++    pub fn panel(&self, secret: String, stop: CancellationToken) -> std::io::Result<u16> {
++        let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?;
++        listener.set_nonblocking(true)?;
++        let port = listener.local_addr()?.port();
++        self._runtime.spawn(concord_controller::serve_panel(
++            self.control.clone(), listener, secret, stop,
++        ));
++        Ok(port)
++    }
++}
+--- a/bins/android/src/abi.rs
++++ b/bins/android/src/abi.rs
+@@ -285,3 +285,27 @@
+         assert_eq!(*lock(&answers.calls), 2);
+     }
+ }
++
++type Panel = (u64, u64, tokio_util::sync::CancellationToken);
++static PANEL: std::sync::Mutex<Option<Panel>> = std::sync::Mutex::new(None);
++
++#[unsafe(no_mangle)]
++pub extern "C" fn concord_panel(high: u64, low: u64, open: i32) -> i32 {
++    catch_unwind(AssertUnwindSafe(|| {
++        let Some(Some(core)) = CORE.get() else { return 0 };
++        let Ok(mut panel) = PANEL.lock() else { return 0 };
++        if open == 0 && !matches!(panel.as_ref(), Some((h, l, _)) if *h == high && *l == low) {
++            return 0;
++        }
++        if let Some((_, _, token)) = panel.take() {
++            token.cancel();
++        }
++        if open == 0 { return 0 }
++        let token = tokio_util::sync::CancellationToken::new();
++        let Ok(port) = core.panel(format!("{high:016x}{low:016x}"), token.clone()) else {
++            return 0;
++        };
++        *panel = Some((high, low, token));
++        i32::from(port)
++    })).unwrap_or_default()
++}

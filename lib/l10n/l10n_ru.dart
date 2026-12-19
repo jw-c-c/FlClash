@@ -274,7 +274,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get easyTierRouting =>
-      'Запустите FlClash, чтобы включить EasyTier. Добавьте прокси EasyTier в группу или направьте на него правила для доступа к сети по TCP.';
+      'В режиме VPN трафик к виртуальным IPv4 узлов идёт через EasyTier, остальной через FlClash. Переключение перезапускает VPN. Нажмите адрес для копирования.';
+
+  @override
+  String get easyTierVpn =>
+      'Включите режим VPN и перезапустите службу FlClash.';
 
   @override
   String get easyTierInvalid =>
@@ -282,7 +286,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get zashboardControllerUnavailable =>
-      'Включите внешний контроллер в общих настройках и запустите FlClash перед открытием Zashboard.';
+      'Не удалось открыть встроенную панель. Запустите ядро и выйдите из безопасного режима.';
 
   @override
   String get tunDesc => 'TUN работает только в режиме администратора.';

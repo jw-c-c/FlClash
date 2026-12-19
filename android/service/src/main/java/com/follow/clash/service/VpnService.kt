@@ -120,10 +120,12 @@ class VpnService : SystemVpnService(), ManagedService, RunResources {
     }
 
     override fun openTunnel(options: VpnOptions): Tunnel {
+        val mesh = EasyTier.enabled
+        val mtu = if (mesh) minOf(1300, options.tunMtu) else options.tunMtu
         val fd = with(Builder()) {
             addAddressAndRoutes(options)
             addDnsServers(options)
-            setMtu(options.tunMtu)
+            setMtu(mtu)
             configureAccessControl(options)
             setSession(getString(CommonR.string.app_name))
             setBlocking(false)
@@ -133,7 +135,7 @@ class VpnService : SystemVpnService(), ManagedService, RunResources {
             if (options.allowBypass) {
                 allowBypass()
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && options.systemProxy) {
+            if (!mesh && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && options.systemProxy) {
                 GlobalState.log("Enable VPN HTTP proxy")
                 setHttpProxy(
                     ProxyInfo.buildDirectProxy(
@@ -149,12 +151,12 @@ class VpnService : SystemVpnService(), ManagedService, RunResources {
         return object : Tunnel {
             override fun attach() {
                 Core.startTun(
-                    fd = fd,
+                    fd = if (mesh) EasyTier.bridge(this@VpnService, fd) else fd,
                     protect = this@VpnService::protect,
                     resolveUid = this@VpnService::resolveUid,
                     resolvePackage = this@VpnService::resolvePackage,
                     options = TunOptions(
-                        mtu = options.tunMtu,
+                        mtu = mtu,
                         address = options.tunAddress,
                         dns = options.tunDns,
                         congestionController = options.congestionController,
