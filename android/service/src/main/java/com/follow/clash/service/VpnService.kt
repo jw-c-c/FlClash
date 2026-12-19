@@ -122,8 +122,12 @@ class VpnService : SystemVpnService(), ManagedService, RunResources {
     override fun openTunnel(options: VpnOptions): Tunnel {
         val mesh = EasyTier.enabled
         val mtu = if (mesh) minOf(1300, options.tunMtu) else options.tunMtu
-        val fd = with(Builder()) {
+        fun establishFor(extra: Set<String>): ParcelFileDescriptor = with(Builder()) {
             addAddressAndRoutes(options)
+            for (cidr in extra) {
+                val route = cidr.toCIDR()
+                addRoute(route.address, route.prefixLength)
+            }
             addDnsServers(options)
             setMtu(mtu)
             configureAccessControl(options)
@@ -145,13 +149,31 @@ class VpnService : SystemVpnService(), ManagedService, RunResources {
                     ),
                 )
             }
-            establish()?.detachFd()
+            establish()
                 ?: error("VPN establishment was rejected by the system")
         }
+        val fd = establishFor(emptySet()).detachFd()
         return object : Tunnel {
+            private val routeLock = Any()
+            private var ended = false
+            private var installed = emptySet<String>()
+
+            private fun publish(control: Int, table: IntArray, desired: Set<String>) = synchronized(routeLock) {
+                if (ended) return@synchronized
+                val extra = if ("0.0.0.0/0" in options.routeAddress) emptySet() else desired - options.routeAddress.toSet()
+                if (extra == installed) {
+                    check(com.easytier.jni.MeshBridge.routes(control, table, -1))
+                } else {
+                    establishFor(extra).use {
+                        check(com.easytier.jni.MeshBridge.routes(control, table, it.fd))
+                    }
+                    installed = extra
+                }
+            }
+
             override fun attach() {
                 Core.startTun(
-                    fd = if (mesh) EasyTier.bridge(this@VpnService, fd) else fd,
+                    fd = if (mesh) EasyTier.bridge(this@VpnService, fd, ::publish) else fd,
                     protect = this@VpnService::protect,
                     resolveUid = this@VpnService::resolveUid,
                     resolvePackage = this@VpnService::resolvePackage,
@@ -167,6 +189,7 @@ class VpnService : SystemVpnService(), ManagedService, RunResources {
             override fun discard() = ParcelFileDescriptor.adoptFd(fd).close()
 
             override fun detach() {
+                synchronized(routeLock) { ended = true }
                 Core.stopTun()
             }
         }

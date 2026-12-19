@@ -21,7 +21,54 @@ object EasyTier {
         get() = GlobalState.application.getSharedPreferences("easytier", Context.MODE_PRIVATE)
     val enabled get() = preferences.getBoolean("enabled", false)
 
-    private data class Link(val service: VpnService, val mesh: ParcelFileDescriptor, val control: ParcelFileDescriptor)
+    private class Link(
+        val service: VpnService,
+        val mesh: ParcelFileDescriptor,
+        val control: ParcelFileDescriptor,
+        val publish: (Int, IntArray, Set<String>) -> Unit,
+    ) {
+        private var table = intArrayOf(0)
+        fun update(local: Int, routes: Set<Route>) {
+            val next = IntArray(1 + routes.size * 2)
+            next[0] = local
+            routes.forEachIndexed { index, route ->
+                next[index * 2 + 1] = route.network
+                next[index * 2 + 2] = route.mask
+            }
+            if (!table.contentEquals(next)) {
+                publish(control.fd, next, routes.map { it.cidr }.toSet())
+                table = next
+            }
+        }
+    }
+
+    private data class Route(val network: Int, val bits: Int) {
+        val mask get() = -1 shl (32 - bits)
+        val cidr get() = "${dotted(network)}/$bits"
+    }
+
+    private fun subnet(value: String): Route? {
+        val parts = value.split('/')
+        if (parts.size != 2) return null
+        val bits = parts[1].toIntOrNull()?.takeIf { it in 8..32 } ?: return null
+        val octets = parts[0].split('.')
+        if (octets.size != 4) return null
+        var ip = 0
+        for (part in octets) {
+            val byte = part.toIntOrNull()?.takeIf { it in 0..255 } ?: return null
+            ip = (ip shl 8) or byte
+        }
+        if (ip ushr 24 != 10 && !(bits >= 12 && ip ushr 20 == 0xac1) &&
+            !(bits >= 16 && ip ushr 16 == 0xc0a8)) return null
+        return Route(ip and (-1 shl (32 - bits)), bits)
+    }
+
+    private val acceptRoutes get() = preferences.getBoolean("acceptRoutes", false)
+
+    fun acceptSubnets(value: Boolean) {
+        check(preferences.edit().putBoolean("acceptRoutes", value).commit())
+    }
+
     private data class State(val status: String, val address: String = "", val peers: List<Map<String, String>> = emptyList())
 
     @Volatile private var link: Link? = null
@@ -47,6 +94,7 @@ object EasyTier {
 
             [flags]
             no_tun = false
+            bind_device = false
             mtu = 1300
         """.trimIndent()
     }
@@ -62,6 +110,7 @@ object EasyTier {
         val current = state
         return mapOf(
             "enabled" to enabled,
+            "acceptRoutes" to acceptRoutes,
             "network" to config.network,
             "secret" to config.secret,
             "peer" to config.peer,
@@ -88,7 +137,7 @@ object EasyTier {
                 try {
                     refresh()
                 } catch (_: Exception) {
-                    link?.let { MeshBridge.routes(it.control.fd, intArrayOf(0)) }
+                    runCatching { link?.update(0, emptySet()) }
                     state = State("failed")
                 }
             }
@@ -100,9 +149,13 @@ object EasyTier {
         reconcile()
     }
 
-    internal fun bridge(service: VpnService, tun: Int): Int {
+    internal fun bridge(
+        service: VpnService,
+        tun: Int,
+        publish: (Int, IntArray, Set<String>) -> Unit,
+    ): Int {
         val fds = checkNotNull(MeshBridge.start(tun))
-        val next = Link(service, ParcelFileDescriptor.adoptFd(fds[1]), ParcelFileDescriptor.adoptFd(fds[2]))
+        val next = Link(service, ParcelFileDescriptor.adoptFd(fds[1]), ParcelFileDescriptor.adoptFd(fds[2]), publish)
         executor.execute {
             if (owner === service) {
                 release()
@@ -141,7 +194,7 @@ object EasyTier {
         if (active != null && active == config && state.status != "failed") return
         try {
             if (active != null) {
-                link?.let { MeshBridge.routes(it.control.fd, intArrayOf(0)) }
+                runCatching { link?.update(0, emptySet()) }
                 check(EasyTierJNI.deleteNetworkInstance(INSTANCE) == 0)
                 active = null
                 attached = false
@@ -176,7 +229,7 @@ object EasyTier {
         check(info.optBoolean("running"))
         val local = info.optJSONObject("my_node_info")?.ip("virtual_ipv4") ?: 0
         if (local == 0) {
-            MeshBridge.routes(current.control.fd, intArrayOf(0))
+            current.update(0, emptySet())
             state = State("starting")
             return
         }
@@ -186,13 +239,29 @@ object EasyTier {
         }
         val routes = info.optJSONArray("routes")
         val peers = linkedMapOf<Int, Map<String, String>>()
+        val table = linkedSetOf<Route>()
+        val accept = acceptRoutes
         if (routes != null) for (i in 0 until routes.length()) {
             val route = routes.getJSONObject(i)
             val ip = route.ip("ipv4_addr")
-            if (ip == 0 || ip == local || (ip ushr 24) in setOf(0, 127, 224, 255) || ip ushr 17 == 0x6309) continue
-            peers[ip] = mapOf("name" to route.optString("hostname"), "address" to dotted(ip))
+            val first = ip ushr 24
+            if (ip == local || first == 0 || first == 127 || first >= 224 || ip ushr 17 == 0x6309) continue
+            table.add(Route(ip, 32))
+            val offered = route.optJSONArray("proxy_cidrs")
+            val subnets = buildSet {
+                if (offered != null) for (index in 0 until offered.length()) {
+                    subnet(offered.optString(index))?.let { add(it) }
+                }
+            }
+            if (accept) table.addAll(subnets)
+            peers[ip] = mapOf(
+                "name" to route.optString("hostname"),
+                "address" to dotted(ip),
+                "routes" to subnets.joinToString(", ") { it.cidr },
+            )
         }
-        check(MeshBridge.routes(current.control.fd, (listOf(local) + peers.keys).toIntArray()))
+        check(table.size <= 4096)
+        current.update(local, table)
         state = State(if (peers.isEmpty()) "waiting" else "connected", dotted(local), peers.values.toList())
     }
 }

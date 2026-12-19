@@ -26,5 +26,5 @@ object MeshBridge {
     }
 
     @JvmStatic external fun start(tun: Int): IntArray?
-    @JvmStatic external fun routes(fd: Int, addresses: IntArray): Boolean
+    @JvmStatic external fun routes(fd: Int, addresses: IntArray, tun: Int): Boolean
 }

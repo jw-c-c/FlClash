@@ -241,6 +241,9 @@ class App extends AppIconSource {
   Future<Map<String, Object?>?> getEasyTier() =>
       methodChannel.invokeMapMethod<String, Object?>('getEasyTier');
 
+  Future<void> acceptEasyTierSubnets(bool value) =>
+      methodChannel.invokeMethod<void>('acceptEasyTierSubnets', value);
+
   Future<void> saveEasyTier({
     required bool enabled,
     required String network,

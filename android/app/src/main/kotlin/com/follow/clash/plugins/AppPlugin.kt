@@ -154,6 +154,11 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
 
             "getEasyTier" -> reply(result) { EasyTier.snapshot() }
 
+            "acceptEasyTierSubnets" -> reply(result) {
+                EasyTier.acceptSubnets(call.arguments == true)
+                null
+            }
+
             "saveEasyTier" -> reply(result) {
                 EasyTier.save(
                     enabled = call.argument<Boolean>("enabled") == true,

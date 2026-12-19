@@ -45,9 +45,16 @@ int main(void) {
     assert(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_NONBLOCK,0,vpn));
     assert(start_bridge(vpn[1],out));
     uint32_t local=0x0a080005, peer=0x0a080006, other=0x0a080007;
-    uint32_t addresses[]={local,peer};
+    uint32_t addresses[]={local,peer,UINT32_MAX};
     verify(vpn[0],out[0],VPN_IP,peer,VPN_IP,peer,6);
-    assert(write(out[2],addresses,sizeof(addresses))==sizeof(addresses));
+    int changed[2];
+    assert(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_NONBLOCK,0,changed));
+    assert(publish(out[2],addresses,sizeof(addresses),changed[1]));
+    close(changed[1]);
+    struct pollfd old={vpn[0],POLLIN,0};
+    assert(poll(&old,1,1000)==1 && (old.revents&POLLHUP));
+    close(vpn[0]);
+    vpn[0]=changed[0];
     usleep(20000);
     for (int i=0;i<3;i++) {
         int proto=(int[]){1,6,17}[i];
@@ -61,6 +68,11 @@ int main(void) {
     assert(write(out[1],packet,40)==40);
     struct pollfd fd={vpn[0],POLLIN,0};
     assert(!poll(&fd,1,30));
+    uint32_t subnet[]={local,0x0a080000,0xffffff00};
+    assert(publish(out[2],subnet,sizeof(subnet),-1));
+    usleep(20000);
+    verify(vpn[0],out[1],VPN_IP,other,local,other,17);
+    verify(out[1],vpn[0],other,local,other,VPN_IP,17);
     uint32_t clear=0;
     assert(write(out[2],&clear,4)==4);
     usleep(20000);

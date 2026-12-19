@@ -63,6 +63,17 @@ class _EasyTierViewState extends ConsumerState<EasyTierView> {
     if (mounted) await _refresh();
   }
 
+  Future<void> _acceptRoutes(bool value) async {
+    try {
+      await ref
+          .read(systemActionProvider.notifier)
+          .acceptEasyTierSubnets(value);
+      if (mounted) await _refresh();
+    } on PlatformException {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
   Future<void> _toggle(bool enabled) async {
     final settings = _settings!;
     if (enabled && (settings['network'] as String).isEmpty) {
@@ -127,6 +138,16 @@ class _EasyTierViewState extends ConsumerState<EasyTierView> {
                   subtitle: Text(settings['network'] as String),
                   onTap: () => _edit(enabled: enabled),
                 ),
+                ListItem(
+                  title: Text(l.acceptSubnetRoutes),
+                  subtitle: const Text(
+                    '10.0.0.0/8 · 172.16.0.0/12 · 192.168.0.0/16',
+                  ),
+                  trailing: Switch(
+                    value: settings['acceptRoutes'] == true,
+                    onChanged: _acceptRoutes,
+                  ),
+                ),
               ],
             ),
           if (settings?['address'] case final String address
@@ -153,7 +174,14 @@ class _EasyTierViewState extends ConsumerState<EasyTierView> {
                   })
                     ListItem(
                       title: Text(name.isEmpty ? 'EasyTier' : name),
-                      subtitle: Text(ip),
+                      subtitle: Text(
+                        [
+                          ip,
+                          if (peer['routes'] case final String routes
+                              when routes.isNotEmpty)
+                            routes,
+                        ].join('\n'),
+                      ),
                       onTap: () => dialogs.copy(ip),
                     ),
               ],

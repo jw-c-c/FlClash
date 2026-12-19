@@ -43,6 +43,9 @@ class SystemAction extends _$SystemAction {
 
   Future<Map<String, Object?>?> getEasyTier() async => app?.getEasyTier();
 
+  Future<void> acceptEasyTierSubnets(bool value) async =>
+      app?.acceptEasyTierSubnets(value);
+
   Future<void> saveEasyTier({
     required bool enabled,
     required String network,
